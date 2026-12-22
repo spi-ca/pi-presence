@@ -8,7 +8,7 @@ The root export is the complete supported module surface. Protocol-facing constr
 | --- | --- |
 | `EVENT_NAMES` | Frozen channels: `state`, `terminal`, `withdraw`, `consumerReady`. See [`protocol.md`](protocol.md). |
 | `CONSUMER_CAPABILITIES` | Ordered fixed tuple: `presence-state-v2`, `presence-terminal-v2`, `presence-withdraw-v2`. |
-| `CONSUMER_IDS` | `pi-cmux-presence`, `pi-herdr-presence`. |
+| `CONSUMER_IDS` | `pi-cmux-presence`, `pi-herdr-presence`, `pi-herdr-core-presence`. |
 | `SOURCES` | `pi`, `todo`, `subagent`, `interaction`. |
 | `STATES` | `idle`, `waiting`, `running`, `success`, `error`, `cancelled`. |
 | `ATTENTION_REASONS` | `input_required`, `blocked`, `failure`. |

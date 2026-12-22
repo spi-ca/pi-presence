@@ -9,12 +9,53 @@ afterEach(() => { for (const handle of active.splice(0)) handle.deactivate(); })
 function producer(source: "pi" | "todo" | "subagent" | "interaction", emit: (name: string, event: unknown) => void) {
   const handle = createPresenceProducer({ source, emit })!; active.push(handle); return handle;
 }
-function consumer(id: "pi-cmux-presence" | "pi-herdr-presence", sessionEpoch: string) {
+function consumer(id: api.ConsumerId, sessionEpoch: string) {
   const handle = createPresenceConsumer({ id, sessionEpoch })!; active.push(handle); return handle;
 }
 const state = (generation = 0, sequence = 0) => ({ version: 2, generation, sequence, source: "pi" as const, state: "running" as const });
 const terminal = (generation = 0, sequence = 0, eventId = 0) => ({ version: 2, generation, sequence, source: "pi" as const, eventId, outcome: "completed" as const });
 const withdraw = (generation = 0, sequence = 0) => ({ version: 2, generation, sequence, source: "pi" as const });
+
+test("Core and legacy Herdr independently accept the same producer without crossing receipts", () => {
+  const core = consumer("pi-herdr-core-presence", a);
+  const legacy = consumer("pi-herdr-presence", b);
+  const ids: string[] = [];
+  const ready = (name: string, payload: unknown) => {
+    if (name === EVENT_NAMES.consumerReady) ids.push(api.parseConsumerReadyV2(payload)!.consumer.id);
+  };
+  const received: string[] = [];
+  const source = producer("pi", (name, payload) => {
+    if (legacy.accept(name, payload)) received.push("legacy");
+    if (core.accept(name, payload)) received.push("core");
+  });
+  expect(source.activate()).toBe(true);
+  expect(legacy.activate(ready)).toBe(true);
+  expect(source.publishState(state())).toBe(true);
+  expect(core.activate(ready)).toBe(true);
+  expect(ids).toEqual(["pi-herdr-presence", "pi-herdr-core-presence"]);
+  expect(received).toEqual(["legacy", "core"]);
+  expect(source.publishTerminal(terminal(0, 1))).toBe(true);
+  expect(received.slice(2).sort()).toEqual(["core", "legacy"]);
+  expect(core.deactivate()).toBe(true);
+  expect(source.withdraw(withdraw(0, 2))).toBe(true);
+  expect(received.slice(4)).toEqual(["legacy"]);
+});
+
+test("ABI4 and ABI5 reject each other regardless of registration order", async () => {
+  const current = new URL("../index.ts", import.meta.url).href;
+  const historical = new URL("./fixtures/abi4/registry.ts", import.meta.url).href;
+  for (const [first, second] of [[current, historical], [historical, current]]) {
+    const script = `const first = await import(${JSON.stringify(first)});
+      const second = await import(${JSON.stringify(second)});
+      const producer = {source: "pi", emit(){}};
+      const legacy = {id: "pi-herdr-presence"};
+      const core = {id: "pi-herdr-core-presence"};
+      if (!first.createPresenceProducer(producer) || !first.createPresenceConsumer(legacy)) throw new Error("missing handles");
+      if (Boolean(first.createPresenceConsumer(core)) !== ${first === current}) throw new Error("wrong consumer contract");
+      if (second.createPresenceProducer(producer) || second.createPresenceConsumer(legacy) || second.createPresenceConsumer(core)) throw new Error("ABI mismatch accepted");`;
+    expect(await Bun.spawn({ cmd: ["bun", "-e", script] }).exited).toBe(0);
+  }
+});
 
 test("consumer-ready is synchronous and consumer-first activation fans out over a shared bus", () => {
   const bus = new Set<(name: string, payload: unknown) => void>();
@@ -277,7 +318,7 @@ test("an accessor-backed global registry slot fails closed without invoking its 
 
 test("proxied global registry facade methods fail closed without invocation", async () => {
   const entry = new URL("../index.ts", import.meta.url).href;
-  const abi = "@pi/presence:0.1.0:opaque-handles:4";
+  const abi = "@pi/presence:0.1.0:opaque-handles:5";
   for (const proxiedMethod of ["createProducer", "createConsumer"]) {
     const script = `let calls = 0; const proxied = new Proxy(() => { calls += 1; return undefined; }, { apply() { calls += 1; return undefined; } }); const facade = Object.freeze({ abi: ${JSON.stringify(abi)}, interface: "createPresenceProducer/createPresenceConsumer", createProducer: ${JSON.stringify(proxiedMethod)} === "createProducer" ? proxied : () => { calls += 1; return undefined; }, createConsumer: ${JSON.stringify(proxiedMethod)} === "createConsumer" ? proxied : () => { calls += 1; return undefined; } }); Object.defineProperty(globalThis, Symbol.for("@pi/presence/registry"), { value: facade, writable: false, configurable: false }); const api = await import(${JSON.stringify(entry)}); if (api.createPresenceProducer({ source: "pi", emit() {} }) !== undefined || api.createPresenceConsumer({ id: "pi-cmux-presence" }) !== undefined || calls !== 0) throw new Error("proxied facade method was accepted or invoked");`;
     const child = Bun.spawn({ cmd: ["bun", "-e", script], stdout: "pipe", stderr: "pipe" });
@@ -288,8 +329,8 @@ test("proxied global registry facade methods fail closed without invocation", as
 test("ABI3 v2-20260820-1 fixture and corrected registry reject each other in both load orders", async () => {
   const entry = new URL("../index.ts", import.meta.url).href;
   const historical = new URL("./fixtures/registry-abi3-v2-20260820-1.ts", import.meta.url).href;
-  const historicalFirst = `const legacy = await import(${JSON.stringify(historical)}); if (!legacy.createPresenceProducer({ source: "pi", emit() {} }) || !legacy.createPresenceConsumer({ id: "pi-cmux-presence" })) throw new Error("ABI3 fixture did not create handles"); const current = await import(${JSON.stringify(entry)}); if (current.createPresenceProducer({ source: "todo", emit() {} }) !== undefined || current.createPresenceConsumer({ id: "pi-herdr-presence" }) !== undefined) throw new Error("ABI4 accepted ABI3 authority");`;
-  const correctedFirst = `const current = await import(${JSON.stringify(entry)}); if (!current.createPresenceProducer({ source: "pi", emit() {} }) || !current.createPresenceConsumer({ id: "pi-cmux-presence" })) throw new Error("ABI4 registry did not create handles"); const legacy = await import(${JSON.stringify(historical)}); if (legacy.createPresenceProducer({ source: "todo", emit() {} }) !== undefined || legacy.createPresenceConsumer({ id: "pi-herdr-presence" }) !== undefined) throw new Error("ABI3 accepted ABI4 authority");`;
+  const historicalFirst = `const legacy = await import(${JSON.stringify(historical)}); if (!legacy.createPresenceProducer({ source: "pi", emit() {} }) || !legacy.createPresenceConsumer({ id: "pi-cmux-presence" })) throw new Error("ABI3 fixture did not create handles"); const current = await import(${JSON.stringify(entry)}); if (current.createPresenceProducer({ source: "todo", emit() {} }) !== undefined || current.createPresenceConsumer({ id: "pi-herdr-presence" }) !== undefined) throw new Error("ABI5 accepted ABI3 authority");`;
+  const correctedFirst = `const current = await import(${JSON.stringify(entry)}); if (!current.createPresenceProducer({ source: "pi", emit() {} }) || !current.createPresenceConsumer({ id: "pi-cmux-presence" })) throw new Error("ABI5 registry did not create handles"); const legacy = await import(${JSON.stringify(historical)}); if (legacy.createPresenceProducer({ source: "todo", emit() {} }) !== undefined || legacy.createPresenceConsumer({ id: "pi-herdr-presence" }) !== undefined) throw new Error("ABI3 accepted ABI5 authority");`;
   for (const script of [historicalFirst, correctedFirst]) {
     const child = Bun.spawn({ cmd: ["bun", "-e", script], stdout: "pipe", stderr: "pipe" });
     expect(await child.exited).toBe(0);

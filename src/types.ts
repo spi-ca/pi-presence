@@ -10,7 +10,7 @@ export const CONSUMER_CAPABILITIES = Object.freeze([
   "presence-terminal-v2",
   "presence-withdraw-v2",
 ] as const);
-export const CONSUMER_IDS = Object.freeze(["pi-cmux-presence", "pi-herdr-presence"] as const);
+export const CONSUMER_IDS = Object.freeze(["pi-cmux-presence", "pi-herdr-presence", "pi-herdr-core-presence"] as const);
 export const SOURCES = Object.freeze(["pi", "todo", "subagent", "interaction"] as const);
 export const STATES = Object.freeze(["idle", "waiting", "running", "success", "error", "cancelled"] as const);
 export const ATTENTION_REASONS = Object.freeze(["input_required", "blocked", "failure"] as const);

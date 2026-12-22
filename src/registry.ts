@@ -4,7 +4,7 @@ import { createSessionEpoch, isSessionEpoch, parsePresenceStateInputV2, parsePre
 import { frozen, frozenRecord, ownDataRecord } from "./strict.ts";
 
 const REGISTRY_SYMBOL = Symbol.for("@pi/presence/registry");
-const ABI = "@pi/presence:0.1.0:opaque-handles:4";
+const ABI = "@pi/presence:0.1.0:opaque-handles:5";
 const INTERFACE = "createPresenceProducer/createPresenceConsumer";
 
 type Fence = { generation: number; sequence: number; withdrawnGeneration: number; withdrawnSequence: number; terminalGeneration: number; terminalHighWater: number };

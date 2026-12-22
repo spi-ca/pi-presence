@@ -11,7 +11,7 @@ This document defines the shared, same-runtime presence protocol. Every accepted
 | `EVENT_NAMES.withdraw` | `pi-presence:withdraw:v2` | `PresenceWithdrawV2` |
 | `EVENT_NAMES.consumerReady` | `pi-presence:consumer-ready:v2` | `ConsumerReadyV2` |
 
-Consumers are `pi-cmux-presence` and `pi-herdr-presence`. Their ordered capability list is `presence-state-v2`, `presence-terminal-v2`, and `presence-withdraw-v2`. Producers use one of `pi`, `todo`, `subagent`, or `interaction` as the source.
+Consumers are `pi-cmux-presence`, `pi-herdr-presence` and `pi-herdr-core-presence`. Their ordered capability list is `presence-state-v2`, `presence-terminal-v2`, and `presence-withdraw-v2`. Producers use one of `pi`, `todo`, `subagent`, or `interaction` as the source.
 
 ## Common rules
 
@@ -66,7 +66,7 @@ The registry changes an emitted retained state's `attention.occurrence` to `reta
   version: 2;
   sessionEpoch: string;
   consumer: {
-    id: "pi-cmux-presence" | "pi-herdr-presence";
+    id: "pi-cmux-presence" | "pi-herdr-presence" | "pi-herdr-core-presence";
     capabilities: ["presence-state-v2", "presence-terminal-v2", "presence-withdraw-v2"];
   };
 }
